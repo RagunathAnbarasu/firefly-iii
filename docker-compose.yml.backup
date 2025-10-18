@@ -1,0 +1,146 @@
+
+# Firefly III Docker Compose Configuration
+# This configuration includes the ML Statement Parser service
+
+services:
+  # Firefly III Application
+  app:
+    image: fireflyiii/core:latest
+    container_name: firefly_iii_app
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    volumes:
+      - firefly_iii_upload:/var/www/html/storage/upload
+      - firefly_iii_export:/var/www/html/storage/export
+    env_file:
+      - .env
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=false
+      - SITE_OWNER=mail@example.com
+      - APP_KEY=${APP_KEY}
+      - DEFAULT_LANGUAGE=en_US
+      - DEFAULT_LOCALE=equal
+      - TZ=America/New_York
+      - TRUSTED_PROXIES=**
+      - LOG_CHANNEL=stack
+      - APP_LOG_LEVEL=info
+      - AUDIT_LOG_LEVEL=info
+      - DB_CONNECTION=mysql
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_DATABASE=firefly
+      - DB_USERNAME=firefly
+      - DB_PASSWORD=${DB_PASSWORD:-firefly_password}
+      - CACHE_DRIVER=redis
+      - SESSION_DRIVER=redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - REDIS_CACHE_DB=1
+      - MAIL_MAILER=log
+      - ML_SERVICE_URL=http://ml_service:5000
+    depends_on:
+      - db
+      - redis
+      - ml_service
+    networks:
+      - firefly_iii
+
+  # MariaDB Database
+  db:
+    image: mariadb:10.11
+    container_name: firefly_iii_db
+    restart: unless-stopped
+    environment:
+      - MYSQL_RANDOM_ROOT_PASSWORD=yes
+      - MYSQL_USER=firefly
+      - MYSQL_PASSWORD=${DB_PASSWORD:-firefly_password}
+      - MYSQL_DATABASE=firefly
+    volumes:
+      - firefly_iii_db:/var/lib/mysql
+    networks:
+      - firefly_iii
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: firefly_iii_redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redis_password}
+    volumes:
+      - firefly_iii_redis:/data
+    networks:
+      - firefly_iii
+
+  # ML Statement Parser Service (Python)
+  ml_service:
+    build:
+      context: ./MLService
+      dockerfile: Dockerfile
+    container_name: firefly_iii_ml
+    restart: unless-stopped
+    environment:
+      - ML_SERVICE_HOST=0.0.0.0
+      - ML_SERVICE_PORT=5000
+      - ML_SERVICE_DEBUG=false
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ml_service_data:/app/data
+      - ml_service_models:/app/models
+    ports:
+      - "5000:5000"  # Expose for debugging; not needed in production
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:5000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - firefly_iii
+
+  # Cron Job Service (for scheduled tasks)
+  cron:
+    image: fireflyiii/core:latest
+    container_name: firefly_iii_cron
+    restart: unless-stopped
+    command: sh -c "while true; do php /var/www/html/artisan schedule:run --verbose --no-interaction; sleep 60; done"
+    volumes:
+      - firefly_iii_upload:/var/www/html/storage/upload
+      - firefly_iii_export:/var/www/html/storage/export
+    env_file:
+      - .env
+    environment:
+      - DB_CONNECTION=mysql
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_DATABASE=firefly
+      - DB_USERNAME=firefly
+      - DB_PASSWORD=${DB_PASSWORD:-firefly_password}
+    depends_on:
+      - app
+      - db
+    networks:
+      - firefly_iii
+
+# Volumes
+volumes:
+  firefly_iii_upload:
+    name: firefly_iii_upload
+  firefly_iii_export:
+    name: firefly_iii_export
+  firefly_iii_db:
+    name: firefly_iii_db
+  firefly_iii_redis:
+    name: firefly_iii_redis
+  ml_service_data:
+    name: firefly_iii_ml_data
+  ml_service_models:
+    name: firefly_iii_ml_models
+
+# Networks
+networks:
+  firefly_iii:
+    name: firefly_iii_network
+    driver: bridge

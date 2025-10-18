@@ -1,0 +1,214 @@
+{% extends './layout/default' %}
+
+{% block breadcrumbs %}
+    {{ Breadcrumbs.render(Route.getCurrentRoute.getName) }}
+{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-10 col-lg-offset-1 col-md-12">
+            <form method="POST" action="{{ route('import.statements.import') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token() }}"/>
+
+                <div class="box box-success">
+                    <div class="box-header with-border">
+                        <h3 class="box-title">
+                            <span class="fa fa-check-circle"></span>
+                            {{ 'statement_parsed_successfully'|_ }}
+                        </h3>
+                    </div>
+                    <div class="box-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <dl class="dl-horizontal">
+                                    <dt>{{ 'filename'|_ }}</dt>
+                                    <dd>{{ parsedData.filename }}</dd>
+
+                                    {% if parsedData.account_number %}
+                                        <dt>{{ 'account_number'|_ }}</dt>
+                                        <dd>{{ parsedData.account_number }}</dd>
+                                    {% endif %}
+
+                                    {% if parsedData.statement_period %}
+                                        <dt>{{ 'statement_period'|_ }}</dt>
+                                        <dd>{{ parsedData.statement_period }}</dd>
+                                    {% endif %}
+                                </dl>
+                            </div>
+                            <div class="col-md-6">
+                                <dl class="dl-horizontal">
+                                    <dt>{{ 'transactions_found'|_ }}</dt>
+                                    <dd><strong>{{ parsedData.transaction_count }}</strong></dd>
+
+                                    <dt>{{ 'total_credits'|_ }}</dt>
+                                    <dd class="text-success">{{ parsedData.total_credits|formatAmount }}</dd>
+
+                                    <dt>{{ 'total_debits'|_ }}</dt>
+                                    <dd class="text-danger">{{ parsedData.total_debits|formatAmount }}</dd>
+                                </dl>
+                            </div>
+                        </div>
+
+                        {% if parsedData.new_categories|length > 0 %}
+                            <div class="alert alert-info">
+                                <strong>{{ 'new_categories_detected'|_ }}</strong>
+                                <p>{{ 'new_categories_will_be_created'|_ }}</p>
+                                <ul>
+                                    {% for category in parsedData.new_categories %}
+                                        <li>{{ category }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endif %}
+
+                        <div class="form-group">
+                            <label for="account_id">
+                                <span class="fa fa-university"></span>
+                                {{ 'select_destination_account'|_ }} *
+                            </label>
+                            <select class="form-control" id="account_id" name="account_id" required>
+                                <option value="">{{ 'please_select'|_ }}</option>
+                                {% for account in assetAccounts %}
+                                    <option value="{{ account.id }}">{{ account.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <p class="help-block">{{ 'select_destination_account_help'|_ }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="box box-primary">
+                    <div class="box-header with-border">
+                        <h3 class="box-title">
+                            <span class="fa fa-list"></span>
+                            {{ 'transactions_to_import'|_ }}
+                        </h3>
+                        <div class="box-tools">
+                            <button type="button" class="btn btn-sm btn-default" id="selectAll">
+                                {{ 'select_all'|_ }}
+                            </button>
+                            <button type="button" class="btn btn-sm btn-default" id="deselectAll">
+                                {{ 'deselect_all'|_ }}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="box-body table-responsive no-padding">
+                        <table class="table table-hover table-striped">
+                            <thead>
+                                <tr>
+                                    <th width="40">
+                                        <input type="checkbox" id="selectAllCheckbox" checked>
+                                    </th>
+                                    <th>{{ 'date'|_ }}</th>
+                                    <th>{{ 'description'|_ }}</th>
+                                    <th>{{ 'type'|_ }}</th>
+                                    <th class="text-right">{{ 'amount'|_ }}</th>
+                                    <th>{{ 'category'|_ }}</th>
+                                    <th>{{ 'confidence'|_ }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for index, transaction in parsedData.transactions %}
+                                    <tr>
+                                        <td>
+                                            <input type="checkbox" 
+                                                   name="transactions[]" 
+                                                   value="{{ index }}" 
+                                                   class="transaction-checkbox"
+                                                   checked>
+                                        </td>
+                                        <td>{{ transaction.date }}</td>
+                                        <td>{{ transaction.description }}</td>
+                                        <td>
+                                            {% if transaction.transaction_type == 'credit' %}
+                                                <span class="label label-success">{{ 'credit'|_ }}</span>
+                                            {% else %}
+                                                <span class="label label-danger">{{ 'debit'|_ }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-right">
+                                            {% if transaction.transaction_type == 'credit' %}
+                                                <span class="text-success">+{{ transaction.amount|formatAmount }}</span>
+                                            {% else %}
+                                                <span class="text-danger">-{{ transaction.amount|formatAmount }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if transaction.category %}
+                                                <span class="label label-info">{{ transaction.category }}</span>
+                                            {% else %}
+                                                <span class="text-muted">{{ 'uncategorized'|_ }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if transaction.confidence %}
+                                                <div class="progress" style="margin-bottom: 0;">
+                                                    <div class="progress-bar 
+                                                        {% if transaction.confidence > 0.8 %}
+                                                            progress-bar-success
+                                                        {% elseif transaction.confidence > 0.6 %}
+                                                            progress-bar-warning
+                                                        {% else %}
+                                                            progress-bar-danger
+                                                        {% endif %}"
+                                                         role="progressbar"
+                                                         style="width: {{ (transaction.confidence * 100)|round }}%;">
+                                                        {{ (transaction.confidence * 100)|round }}%
+                                                    </div>
+                                                </div>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="box-footer">
+                        <div class="row">
+                            <div class="col-sm-6">
+                                <a href="{{ route('import.statements.index') }}" class="btn btn-default">
+                                    <span class="fa fa-arrow-left"></span>
+                                    {{ 'cancel'|_ }}
+                                </a>
+                            </div>
+                            <div class="col-sm-6 text-right">
+                                <button type="submit" class="btn btn-success btn-lg">
+                                    <span class="fa fa-check"></span>
+                                    {{ 'import_selected_transactions'|_ }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    $(document).ready(function() {
+        // Select all functionality
+        $('#selectAll').on('click', function() {
+            $('.transaction-checkbox').prop('checked', true);
+            $('#selectAllCheckbox').prop('checked', true);
+        });
+
+        $('#deselectAll').on('click', function() {
+            $('.transaction-checkbox').prop('checked', false);
+            $('#selectAllCheckbox').prop('checked', false);
+        });
+
+        $('#selectAllCheckbox').on('change', function() {
+            $('.transaction-checkbox').prop('checked', $(this).prop('checked'));
+        });
+
+        // Sync header checkbox with individual checkboxes
+        $('.transaction-checkbox').on('change', function() {
+            var total = $('.transaction-checkbox').length;
+            var checked = $('.transaction-checkbox:checked').length;
+            $('#selectAllCheckbox').prop('checked', total === checked);
+        });
+    });
+</script>
+{% endblock %}

@@ -712,6 +712,25 @@ Route::group(
         Route::post('export', ['uses' => 'Export\IndexController@export', 'as' => 'export']);
     }
 );
+
+// Import Statement controller.
+Route::group(
+    ['middleware' => 'user-full-auth', 'namespace' => 'FireflyIII\Http\Controllers\Import\Statement', 'prefix' => 'import/statements', 'as' => 'import.statements.'],
+    static function (): void {
+        // index - show upload page
+        Route::get('', ['uses' => 'IndexController@index', 'as' => 'index']);
+        
+        // upload - handle PDF upload
+        Route::post('upload', ['uses' => 'UploadController@upload', 'as' => 'upload']);
+        
+        // confirm - show parsed transactions
+        Route::get('confirm', ['uses' => 'ConfirmController@confirm', 'as' => 'confirm']);
+        
+        // import - process and save transactions
+        Route::post('import', ['uses' => 'ConfirmController@import', 'as' => 'import']);
+    }
+);
+
 // Object group controller.
 Route::group(
     ['middleware' => 'user-full-auth', 'namespace' => 'FireflyIII\Http\Controllers', 'prefix' => 'groups', 'as' => 'object-groups.'],
